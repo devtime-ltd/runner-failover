@@ -1,0 +1,60 @@
+name: Runner Failover
+description: Route jobs to a self-hosted runner when one is online, otherwise fall back. Never blocks CI.
+branding:
+  icon: shuffle
+  color: gray-dark
+
+inputs:
+  primary:
+    description: Comma-separated labels of the preferred runner (e.g. "self-hosted,homelab")
+    required: true
+  fallback:
+    description: Comma-separated labels of the runner to use when no primary runner is online
+    required: true
+  token:
+    description: Token able to read the repository's self-hosted runners (fine-grained PAT with Administration read)
+    required: true
+
+outputs:
+  runner:
+    description: JSON array of runner labels, consume with fromJson() in runs-on
+    value: ${{ steps.pick.outputs.runner }}
+  used-fallback:
+    description: '"true" when the fallback runner was selected'
+    value: ${{ steps.pick.outputs.used-fallback }}
+
+runs:
+  using: composite
+  steps:
+    - id: pick
+      shell: bash
+      env:
+        TOKEN: ${{ inputs.token }}
+        PRIMARY: ${{ inputs.primary }}
+        FALLBACK: ${{ inputs.fallback }}
+      run: |
+        to_json() { jq -cn --arg s "$1" '$s | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0))'; }
+
+        emit() {
+          echo "runner=$(to_json "$1")" >> "$GITHUB_OUTPUT"
+          echo "used-fallback=$2" >> "$GITHUB_OUTPUT"
+        }
+
+        resp=$(curl -sfS --max-time 15 \
+          -H "Authorization: Bearer $TOKEN" \
+          -H "Accept: application/vnd.github+json" \
+          "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runners?per_page=100") || {
+          echo "::warning::runner-failover: could not query the runners API; using fallback"
+          emit "$FALLBACK" true
+          exit 0
+        }
+
+        online=$(echo "$resp" | jq --argjson want "$(to_json "$PRIMARY")" \
+          '[.runners[] | select(.status == "online") | [.labels[].name] as $have | select(($want - $have) | length == 0)] | length')
+
+        if [ "${online:-0}" -gt 0 ]; then
+          emit "$PRIMARY" false
+        else
+          echo "::notice::runner-failover: no online runner matches [$PRIMARY]; using fallback"
+          emit "$FALLBACK" true
+        fi
