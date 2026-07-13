@@ -15,8 +15,9 @@ jobs:
       - id: pick
         uses: ./
         with:
-          primary: self-hosted,no-such-label
-          fallback: ubuntu-24.04
+          runners: |
+            self-hosted,no-such-label
+            ubuntu-24.04
           token: intentionally-invalid
       - name: Assert fallback was selected
         run: |

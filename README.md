@@ -21,8 +21,9 @@ jobs:
       - uses: devtime-ltd/runner-failover@v1
         id: pick
         with:
-          primary: self-hosted,homelab
-          fallback: ubuntu-24.04
+          runners: |
+            self-hosted,homelab
+            ubuntu-24.04
           token: ${{ secrets.RUNNER_READ_PAT }}
 
   build:
@@ -37,8 +38,7 @@ jobs:
 
 | Input | Description |
 | --- | --- |
-| `primary` | Comma-separated labels of the preferred runner. Selected when at least one online runner has **all** of these labels. |
-| `fallback` | Comma-separated labels used when no primary runner is online (or the check fails). |
+| `runners` | Priority-ordered candidates, one per line (or `;`-separated). Each candidate is a comma-separated label set; the first with an online runner matching **all** its labels wins. The **last** candidate is the unconditional safety net: it is never checked, so it can be a hosted label like `ubuntu-24.04`. |
 | `token` | Token that can read the repository's self-hosted runners. See below. |
 
 ## Outputs
@@ -46,7 +46,7 @@ jobs:
 | Output | Description |
 | --- | --- |
 | `runner` | JSON array of labels; use with `fromJson()` in `runs-on`. |
-| `used-fallback` | `"true"` when the fallback was selected. Useful for alerting when your self-hosted capacity is down. |
+| `used-fallback` | `"true"` when the selected candidate is not the first. Useful for alerting when your preferred capacity is down. |
 
 ## Token
 
@@ -71,7 +71,9 @@ fallback runner and annotates a warning until you rotate it.
 
 - "Online" means GitHub reports the runner as online at check time; a runner
   that dies between the check and job assignment will still queue that job.
-- Matching requires all `primary` labels on a single runner (subset match).
+- Matching requires all of a candidate's labels on a single runner (subset match).
+- Multiple self-hosted tiers work naturally: list them in preference order and
+  end with a hosted label (e.g. fast box, slower box, `ubuntu-24.04`).
 - Checks the first 100 runners in the repository.
 - Repo-level runners only in v1; org-level runner support may come later.
 
