@@ -13,6 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       runner: ${{ steps.pick.outputs.runner }}
+      used-fallback: ${{ steps.pick.outputs.used-fallback }}
     steps:
       - uses: devtime-ltd/runner-failover@v1
         id: pick
@@ -43,6 +44,14 @@ online runner wins; the **last** line is the unconditional fallback.
 | --- | --- |
 | `runner` | JSON label array; use with `fromJson()` in `runs-on`. |
 | `used-fallback` | `"true"` when a non-preferred candidate was chosen. |
+
+Note: you may want to make caching conditional on which runner was picked. A
+self-hosted runner may keep its package cache on local disk, so restoring a
+remote copy only slows it down.
+
+```yaml
+cache: ${{ needs.determine-runner.outputs.used-fallback == 'true' && 'npm' || '' }}
+```
 
 ## Token
 
